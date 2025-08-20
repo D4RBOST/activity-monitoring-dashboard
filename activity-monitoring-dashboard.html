@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MPU-6050 Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* Custom styles that can't be done with Tailwind */
+    @media (max-width: 768px) {
+      .main-content {
+        margin-left: 0 !important;
+      }
+      #sidebar.translate-x-0 {
+        transform: translateX(0);
+      }
+    }
+    canvas {
+      width: 100% !important;
+      max-height: 400px !important;
+    }
+    .modal {
+      transition: opacity 0.3s ease;
+    }
+    .card:hover {
+      transform: translateY(-5px);
+      transition: transform 0.3s ease;
+    }
+  </style>
+</head>
+
+<body class="font-['Poppins'] bg-gradient-to-br from-blue-900 to-blue-800 text-white min-h-screen flex">
+  <!-- Hamburger Button for Mobile -->
+  <button 
+    class="md:hidden fixed top-4 left-4 z-50 bg-cyan-400 text-blue-900 border-none text-xl p-2 rounded-lg cursor-pointer transition-all duration-300 ease-in-out"
+    onclick="toggleSidebar()" id="hamburgerBtn">
+    <i class="fas fa-bars"></i>
+  </button>
+
+  <!-- Sidebar -->
+  <aside 
+    id="sidebar"
+    class="w-64 bg-blue-900 p-4 fixed h-full z-40 transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out overflow-y-auto">
+    <h2 class="text-xl font-bold text-center mb-6 text-cyan-400">MONITORING</h2>
+    
+    <div class="mb-6">
+      <label for="ipInput" class="block text-sm font-medium mb-1">Masukkan IP ESP32:</label>
+      <input 
+        type="text" 
+        id="ipInput" 
+        placeholder="Contoh: 192.168.1.10"
+        class="w-full px-3 py-2 rounded-md text-blue-900 text-sm mb-2">
+      <button 
+        onclick="setIPAddress()"
+        class="w-full bg-green-500 hover:bg-green-100 text-gray-900 font-medium py-2 px-4 rounded-md transition-colors">
+        <i class="fas fa-play mr-2"></i>CONNECT
+      </button>
+      <button 
+        onclick="disConnect('Koneksi Terputus', 'error')"
+        class="w-full bg-red-500 hover:bg-red-100 text-gray-900 font-medium py-2 px-4 rounded-md mt-2 transition-colors">
+        <i class="fas fa-stop mr-2"></i>DISCONNECT
+    </div>
+    
+    <button 
+      onclick="openCalibrationModal()"
+      class="w-full bg-cyan-400 hover:bg-cyan-300 text-blue-900 font-medium py-2 px-4 rounded-md mb-4 transition-colors">
+      <i class="fas fa-tools mr-2"></i>Kalibrasi
+    </button>
+    
+    <div class="mt-8 text-sm text-blue-200">
+      <p class="mb-2"><i class="fas fa-info-circle mr-2"></i>Status Koneksi:</p>
+      <div class="flex items-center mb-1" id="connStatus">
+      <div class="w-3 h-3 rounded-full bg-red-500 mr-2" id="connDot"></div>
+      <span id="connText">DISCONNECTED</span>
+    </div>
+</div>
+
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 min-w-0 transition-all duration-300 ease-in-out p-4 md:p-6 md:ml-64">
+    <h1 class="text-2xl md:text-3xl font-bold text-center mb-8 text-white drop-shadow-lg">
+      <i class="fas fa-chart-line mr-3 text-cyan-400"></i>DASHBOARD MONITORING
+    </h1>
+    
+    <!-- Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <!-- Gyroscope Card -->
+      <div class="bg-white/95 rounded-xl p-4 shadow-xl hover:shadow-2xl transition-all">
+        <div class="flex items-center mb-3">
+          <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center mr-3">
+            <i class="fas fa-compass text-blue-600"></i>
+          </div>
+          <h2 class="text-lg font-semibold text-blue-900">Gyroscope</h2>
+        </div>
+        <div class="space-y-2 text-blue-800 text-center">
+          <div id="gyroX" class="text-sm sm:text-base">X: N/A</div>
+          <div id="gyroY" class="text-sm sm:text-base">Y: N/A</div>
+          <div id="gyroZ" class="text-sm sm:text-base">Z: N/A</div>
+        </div>
+      </div>
+      
+      <!-- Accelerometer Card -->
+      <div class="bg-white/95 rounded-xl p-4 shadow-xl hover:shadow-2xl transition-all">
+        <div class="flex items-center mb-3">
+          <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center mr-3">
+            <i class="fas fa-bolt text-blue-600"></i>
+          </div>
+          <h2 class="text-lg font-semibold text-blue-900">Accelerometer</h2>
+        </div>
+        <div class="space-y-2 text-blue-800 text-center">
+          <div id="accelX" class="text-sm sm:text-base">X: N/A</div>
+          <div id="accelY" class="text-sm sm:text-base">Y: N/A</div>
+          <div id="accelZ" class="text-sm sm:text-base">Z: N/A</div>
+        </div>
+      </div>
+      
+      <!-- Status Card -->
+      <div class="bg-white/95 rounded-xl p-4 shadow-xl hover:shadow-2xl transition-all">
+        <div class="flex items-center mb-3">
+          <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center mr-3">
+            <i class="fas fa-exclamation-triangle text-blue-600"></i>
+          </div>
+          <h2 class="text-lg font-semibold text-blue-900">Status Pergerakan</h2>
+        </div>
+        <div class="flex items-center justify-center h-16">
+          <div id="status" class="text-xl font-bold text-center text-blue-800">UNKNOWN</div>
+        </div>
+      </div>
+      
+      <!-- LoRa Card -->
+      <div class="bg-white/95 rounded-xl p-4 shadow-xl hover:shadow-2xl transition-all">
+        <div class="flex items-center mb-3">
+          <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center mr-3">
+            <i class="fas fa-satellite-dish text-blue-600"></i>
+          </div>
+          <h2 class="text-lg font-semibold text-blue-900">Status LoRa</h2>
+        </div>
+        <div class="flex items-center justify-center h-16">
+          <div id="loraStatus" class="text-xl font-bold text-center text-blue-800">DISCONNECTED</div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Charts -->
+    <div class="max-w-6xl mx-auto space-y-6">
+      <!-- Gyroscope Chart -->
+      <div class="bg-white/95 rounded-xl p-4 shadow-xl">
+        <div class="flex items-center mb-4">
+          <i class="fas fa-chart-line text-blue-600 mr-3"></i>
+          <h3 class="text-lg font-semibold text-blue-900">Gyroscope</h3>
+        </div>
+        <canvas id="gyroChart"></canvas>
+      </div>
+      
+      <!-- Accelerometer Chart -->
+      <div class="bg-white/95 rounded-xl p-4 shadow-xl">
+        <div class="flex items-center mb-4">
+          <i class="fas fa-chart-bar text-blue-600 mr-3"></i>
+          <h3 class="text-lg font-semibold text-blue-900">Accelerometer</h3>
+        </div>
+        <canvas id="accelChart"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal Kalibrasi -->
+  <div id="calibrationModal" class="modal fixed inset-0 z-50 hidden bg-black/50 flex items-center justify-center">
+    <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-bold text-blue-900">Kalibrasi Per Sumbu</h3>
+        <button 
+          onclick="closeCalibrationModal()"
+          class="text-gray-500 hover:text-gray-700 text-2xl">
+          &times;
+        </button>
+      </div>
+      
+      <div class="space-y-4">
+        <div class="bg-blue-50 p-3 rounded-lg">
+          <h4 class="font-semibold text-blue-800 mb-3 flex items-center">
+            <i class="fas fa-compass mr-2"></i>Gyroscope
+          </h4>
+          
+          <div class="space-y-3">
+            <div>
+              <label class="block text-sm text-blue-800 mb-1">Gyro X:</label>
+              <div class="flex space-x-2">
+                <select id="gyroCalibX" class="flex-1 text-sm p-2 border rounded text-blue-600">
+                  <option value="none">Tidak Ada</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="add">Add</option>
+                </select>
+                <input type="number" id="gyroValX" step="any" placeholder="Nilai" class="flex-1 text-sm p-2 text-blue-600 rounded">
+              </div>
+            </div>
+            
+            <div>
+              <label class="block text-sm text-blue-800 mb-1">Gyro Y:</label>
+              <div class="flex space-x-2">
+                <select id="gyroCalibY" class="flex-1 text-sm p-2 border rounded text-blue-600">
+                  <option value="none">Tidak Ada</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="add">Add</option>
+                </select>
+                <input type="number" id="gyroValY" step="any" placeholder="Nilai" class="flex-1 text-sm p-2 text-blue-600 border rounded">
+              </div>
+            </div>
+            
+            <div>
+              <label class="block text-sm text-blue-800 mb-1">Gyro Z:</label>
+              <div class="flex space-x-2">
+                <select id="gyroCalibZ" class="flex-1 text-sm p-2 border rounded text-blue-600">
+                  <option value="none">Tidak Ada</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="add">Add</option>
+                </select>
+                <input type="number" id="gyroValZ" step="any" placeholder="Nilai" class="flex-1 text-sm p-2 text-blue-600 border rounded">
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="bg-blue-50 p-3 rounded-lg">
+          <h4 class="font-semibold text-blue-800 mb-3 flex items-center">
+            <i class="fas fa-bolt mr-2"></i>Accelerometer
+          </h4>
+          
+          <div class="space-y-3">
+            <div>
+              <label class="block text-sm text-blue-800 mb-1">Accel X:</label>
+              <div class="flex space-x-2">
+                <select id="accelCalibX" class="flex-1 text-sm p-2 border rounded text-blue-600">
+                  <option value="none">Tidak Ada</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="add">Add</option>
+                </select>
+                <input type="number" id="accelValX" step="any" placeholder="Nilai" class="flex-1 text-sm p-2 text-blue-600 border rounded">
+              </div>
+            </div>
+            
+            <div>
+              <label class="block text-sm text-blue-800 mb-1">Accel Y:</label>
+              <div class="flex space-x-2">
+                <select id="accelCalibY" class="flex-1 text-sm p-2 border rounded text-blue-600">
+                  <option value="none">Tidak Ada</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="add">Add</option>
+                </select>
+                <input type="number" id="accelValY" step="any" placeholder="Nilai" class="flex-1 text-sm p-2 text-blue-600 border rounded">
+              </div>
+            </div>
+            
+            <div>
+              <label class="block text-sm text-blue-800 mb-1">Accel Z:</label>
+              <div class="flex space-x-2">
+                <select id="accelCalibZ" class="flex-1 text-sm p-2 border rounded text-blue-600">
+                  <option value="none">Tidak Ada</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="add">Add</option>
+                </select>
+                <input type="number" id="accelValZ" step="any" placeholder="Nilai" class="flex-1 text-sm p-2 text-blue-600 border rounded">
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="flex space-x-3 pt-2">
+          <button 
+            onclick="applyCalibration()"
+            class="flex-1 bg-cyan-400 hover:bg-cyan-300 text-blue-900 font-medium py-2 px-4 rounded-md transition-colors">
+            <i class="fas fa-check mr-2"></i>Terapkan
+          </button>
+          <button 
+            onclick="resetCalibration()"
+            class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-2 px-4 rounded-md transition-colors">
+            <i class="fas fa-undo mr-2"></i>Reset
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let esp32IP = "";
+    const panjangDataMaks = 200;
+    
+    // Data Chart
+    const gyroData = { x: [], y: [], z: [] };
+    const accelData = { x: [], y: [], z: [] };
+    
+    // Kalibrasi default
+    let calibration = {
+      gyro: {
+        x: { mode: "none", value: 1 },
+        y: { mode: "none", value: 1 },
+        z: { mode: "none", value: 1 }
+      },
+      accel: {
+        x: { mode: "none", value: 1 },
+        y: { mode: "none", value: 1 },
+        z: { mode: "none", value: 1 }
+      }
+    };
+    
+    function setIPAddress() {
+      esp32IP = document.getElementById("ipInput").value.trim();
+      if (/^(\d{1,3}\.){3}\d{1,3}$/.test(esp32IP) || /^[\w.-]+(:\d+)?$/.test(esp32IP)) {
+        showToast(`IP ESP32 telah diatur ke ${esp32IP}`, 'success');
+      } else {
+        showToast("Mohon masukkan IP yang valid", 'error');
+        esp32IP = "";
+      }
+    }
+
+    function disConnect(message, type = 'info') {
+      esp32IP = "";
+      showToast(message, type, 'error');
+      document.getElementById("ipInput").value = "";
+    }
+    
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      toast.className = `fixed top-4 right-4 px-6 py-3 rounded-md shadow-lg text-white font-medium ${
+        type === 'success' ? 'bg-green-500' : 
+        type === 'error' ? 'bg-red-500' : 'bg-blue-500'
+      }`;
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+    
+    function applyAxisCalibration(value, mode, factor) {
+      const num = typeof value === 'string' ? parseFloat(value) : value;
+      if (isNaN(num)) return 0;
+      if (mode === "multiply") return num * factor;
+      if (mode === "add") return num + factor;
+      return num;
+    }
+    
+    function openCalibrationModal() {
+      document.getElementById("calibrationModal").classList.remove('hidden');
+    }
+    
+    function closeCalibrationModal() {
+      document.getElementById("calibrationModal").classList.add('hidden');
+    }
+    
+    function applyCalibration() {
+      calibration.gyro.x = {
+        mode: document.getElementById("gyroCalibX").value,
+        value: parseFloat(document.getElementById("gyroValX").value) || 1
+      };
+      calibration.gyro.y = {
+        mode: document.getElementById("gyroCalibY").value,
+        value: parseFloat(document.getElementById("gyroValY").value) || 1
+      };
+      calibration.gyro.z = {
+        mode: document.getElementById("gyroCalibZ").value,
+        value: parseFloat(document.getElementById("gyroValZ").value) || 1
+      };
+      
+      calibration.accel.x = {
+        mode: document.getElementById("accelCalibX").value,
+        value: parseFloat(document.getElementById("accelValX").value) || 1
+      };
+      calibration.accel.y = {
+        mode: document.getElementById("accelCalibY").value,
+        value: parseFloat(document.getElementById("accelValY").value) || 1
+      };
+      calibration.accel.z = {
+        mode: document.getElementById("accelCalibZ").value,
+        value: parseFloat(document.getElementById("accelValZ").value) || 1
+      };
+      
+      showToast("Kalibrasi per sumbu telah diterapkan.", 'success');
+      closeCalibrationModal();
+    }
+    
+    function resetCalibration() {
+      document.querySelectorAll("select[id*='Calib']").forEach(sel => sel.value = "none");
+      document.querySelectorAll("input[id*='Val']").forEach(inp => inp.value = "");
+      Object.keys(calibration).forEach(sensor => {
+        Object.keys(calibration[sensor]).forEach(axis => {
+          calibration[sensor][axis].mode = "none";
+          calibration[sensor][axis].value = 1;
+        });
+      });
+      showToast("Kalibrasi direset ke default.", 'info');
+    }
+
+    function updateConnectionStatus(connected) {
+      const connDot = document.getElementById("connDot");
+      const connText = document.getElementById("connText");
+      
+      if (connected) {
+        connDot.className = "w-3 h-3 rounded-full bg-green-500 mr-2";
+        connText.textContent = "CONNECTED";
+      } else {
+        connDot.className = "w-3 h-3 rounded-full bg-red-500 mr-2";
+        connText.textContent = "DISCONNECTED";
+      }
+    }
+    
+    // Inisialisasi chart
+    const gyroChart = new Chart(document.getElementById("gyroChart").getContext("2d"), {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          { 
+            label: "Gyro X", 
+            data: gyroData.x, 
+            borderColor: "rgba(255, 99, 132, 1)", 
+            backgroundColor: "rgba(255, 99, 132, 0.1)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true 
+          },
+          { 
+            label: "Gyro Y", 
+            data: gyroData.y, 
+            borderColor: "rgba(54, 162, 235, 1)", 
+            backgroundColor: "rgba(54, 162, 235, 0.1)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true 
+          },
+          { 
+            label: "Gyro Z", 
+            data: gyroData.z, 
+            borderColor: "rgba(75, 192, 192, 1)", 
+            backgroundColor: "rgba(75, 192, 192, 0.1)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true 
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { 
+            type: "category", 
+            ticks: { maxTicksLimit: 10 },
+            grid: {
+              display: false
+            }
+          },
+          y: { 
+            title: { 
+              display: true, 
+              text: "Gyroscope (deg/s)",
+              color: "#4b5563"
+            },
+            grid: {
+              color: "rgba(0, 0, 0, 0.05)"
+            }
+          }
+        },
+        plugins: { 
+          legend: { 
+            position: "top",
+            labels: {
+              boxWidth: 12,
+              padding: 20,
+              color: "#4b5563"
+            }
+          },
+          tooltip: {
+            backgroundColor: "rgba(0, 0, 0, 0.8)",
+            titleFont: {
+              size: 14
+            },
+            bodyFont: {
+              size: 12
+            }
+          }
+        }
+      }
+    });
+    
+    const accelChart = new Chart(document.getElementById("accelChart").getContext("2d"), {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          { 
+            label: "Accel X", 
+            data: accelData.x, 
+            borderColor: "rgba(255, 159, 64, 1)", 
+            backgroundColor: "rgba(255, 159, 64, 0.1)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true 
+          },
+          { 
+            label: "Accel Y", 
+            data: accelData.y, 
+            borderColor: "rgba(153, 102, 255, 1)", 
+            backgroundColor: "rgba(153, 102, 255, 0.1)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true 
+          },
+          { 
+            label: "Accel Z", 
+            data: accelData.z, 
+            borderColor: "rgba(255, 206, 86, 1)", 
+            backgroundColor: "rgba(255, 206, 86, 0.1)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true 
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { 
+            type: "category", 
+            ticks: { maxTicksLimit: 10 },
+            grid: {
+              display: false
+            }
+          },
+          y: { 
+            title: { 
+              display: true, 
+              text: "Akselerometer (m/s²)",
+              color: "#4b5563"
+            },
+            grid: {
+              color: "rgba(0, 0, 0, 0.05)"
+            }
+          }
+        },
+        plugins: { 
+          legend: { 
+            position: "top",
+            labels: {
+              boxWidth: 12,
+              padding: 20,
+              color: "#4b5563"
+            }
+          },
+          tooltip: {
+            backgroundColor: "rgba(0, 0, 0, 0.8)",
+            titleFont: {
+              size: 14
+            },
+            bodyFont: {
+              size: 12
+            }
+          }
+        }
+      }
+    });
+    
+    function perbaruiStatus(data) {
+      const statusElement = document.getElementById("status");
+      const status = data.status || "UNKNOWN";
+      statusElement.innerHTML = status;
+      
+      // Update status card color and icon
+      const statusCard = statusElement.closest('.bg-white\\/95');
+      const iconDiv = statusCard.querySelector('.w-8');
+      
+      switch (status.toLowerCase()) {
+        case "diam":
+          statusElement.className = "text-xl font-bold text-center text-yellow-500";
+          iconDiv.className = "w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center mr-3";
+          iconDiv.innerHTML = '<i class="fas fa-pause text-yellow-600"></i>';
+          break;
+        case "bergerak":
+          statusElement.className = "text-xl font-bold text-center text-green-500";
+          iconDiv.className = "w-8 h-8 rounded-full bg-green-100 flex items-center justify-center mr-3";
+          iconDiv.innerHTML = '<i class="fas fa-running text-green-600"></i>';
+          break;
+        case "bahaya":
+          statusElement.className = "text-xl font-bold text-center text-red-500";
+          iconDiv.className = "w-8 h-8 rounded-full bg-red-100 flex items-center justify-center mr-3";
+          iconDiv.innerHTML = '<i class="fas fa-exclamation-triangle text-red-600"></i>';
+          break;
+        default:
+          statusElement.className = "text-xl font-bold text-center text-gray-500";
+          iconDiv.className = "w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center mr-3";
+          iconDiv.innerHTML = '<i class="fas fa-question-circle text-gray-600"></i>';
+      }
+    }
+    
+    function perbaruiLoraStatus(data) {
+      const loraStatusElement = document.getElementById("loraStatus");
+      const connected = data.loraConnected ?? false;
+      loraStatusElement.innerHTML = connected ? "CONNECTED" : "DISCONNECTED";
+      
+      // Update LoRa card color and icon
+      const loraCard = loraStatusElement.closest('.bg-white\\/95');
+      const iconDiv = loraCard.querySelector('.w-8');
+      
+      if (connected) {
+        loraStatusElement.className = "text-xl font-bold text-center text-green-500";
+        iconDiv.className = "w-8 h-8 rounded-full bg-green-100 flex items-center justify-center mr-3";
+        iconDiv.innerHTML = '<i class="fas fa-satellite-dish text-green-600"></i>';
+      } else {
+        loraStatusElement.className = "text-xl font-bold text-center text-red-500";
+        iconDiv.className = "w-8 h-8 rounded-full bg-red-100 flex items-center justify-center mr-3";
+        iconDiv.innerHTML = '<i class="fas fa-satellite-dish text-red-600"></i>';
+      }
+    }
+    
+    // Simulate data for demo purposes
+    // function generateRandomData() {
+    //   return {
+    //     gx: (Math.random() * 20 - 10).toFixed(2),
+    //     gy: (Math.random() * 20 - 10).toFixed(2),
+    //     gz: (Math.random() * 20 - 10).toFixed(2),
+    //     ax: (Math.random() * 4 - 2).toFixed(2),
+    //     ay: (Math.random() * 4 - 2).toFixed(2),
+    //     az: (Math.random() * 4 - 2).toFixed(2),
+    //     status: ["diam", "bergerak", "bahaya"][Math.floor(Math.random() * 3)],
+    //     loraConnected: Math.random() > 0.3
+    //   };
+    // }
+    
+    setInterval(() => {
+      if (esp32IP) {
+        // In a real application, you would fetch from the ESP32
+        fetch(`http://${esp32IP}/data`, { mode: 'cors' })
+          .then(response => response.json())
+          .then(data => processData(data))
+          .catch(error => handleError(error));
+        
+        // For demo purposes, we'll use random data
+        // const data = generateRandomData();
+        // processData(data);
+      } else {
+        // Demo mode when no IP is set
+        // const data = generateRandomData();
+        // processData(data);
+      }
+    }, 1000);
+    
+    function processData(data) {
+      const gx = applyAxisCalibration(data.gx, calibration.gyro.x.mode, calibration.gyro.x.value);
+      const gy = applyAxisCalibration(data.gy, calibration.gyro.y.mode, calibration.gyro.y.value);
+      const gz = applyAxisCalibration(data.gz, calibration.gyro.z.mode, calibration.gyro.z.value);
+      
+      const ax = applyAxisCalibration(data.ax, calibration.accel.x.mode, calibration.accel.x.value);
+      const ay = applyAxisCalibration(data.ay, calibration.accel.y.mode, calibration.accel.y.value);
+      const az = applyAxisCalibration(data.az, calibration.accel.z.mode, calibration.accel.z.value);
+      
+      document.getElementById("gyroX").innerHTML = "X: " + gx.toFixed(2);
+      document.getElementById("gyroY").innerHTML = "Y: " + gy.toFixed(2);
+      document.getElementById("gyroZ").innerHTML = "Z: " + gz.toFixed(2);
+      
+      document.getElementById("accelX").innerHTML = "X: " + ax.toFixed(2);
+      document.getElementById("accelY").innerHTML = "Y: " + ay.toFixed(2);
+      document.getElementById("accelZ").innerHTML = "Z: " + az.toFixed(2);
+      
+      updateChartData(gyroData, gyroChart, gx, gy, gz);
+      updateChartData(accelData, accelChart, ax, ay, az);
+      perbaruiStatus(data);
+      perbaruiLoraStatus(data);
+      updateConnectionStatus(true);
+    }
+    
+    function handleError(error) {
+      console.error("Error fetching data:", error.message);
+      document.getElementById("gyroX").innerHTML = "X: N/A";
+      document.getElementById("gyroY").innerHTML = "Y: N/A";
+      document.getElementById("gyroZ").innerHTML = "Z: N/A";
+      document.getElementById("accelX").innerHTML = "X: N/A";
+      document.getElementById("accelY").innerHTML = "Y: N/A";
+      document.getElementById("accelZ").innerHTML = "Z: N/A";
+      document.getElementById("status").innerHTML = "UNKNOWN";
+      document.getElementById("loraStatus").innerHTML = "DISCONNECTED";
+      updateConnectionStatus(false);
+      showToast("Gagal mengambil data dari ESP32. Pastikan IP benar dan ESP32", 'error');
+    }
+    
+    function updateChartData(dataObj, chart, x, y, z) {
+      const now = new Date().toLocaleTimeString();
+      if (dataObj.x.length >= panjangDataMaks) {
+        dataObj.x.shift(); dataObj.y.shift(); dataObj.z.shift();
+        chart.data.labels.shift();
+      }
+      dataObj.x.push(x); dataObj.y.push(y); dataObj.z.push(z);
+      chart.data.labels.push(now);
+      chart.update();
+    }
+    
+    function toggleSidebar() {
+      const sidebar = document.getElementById("sidebar");
+      sidebar.classList.toggle("translate-x-0");
+    }
+    
+    // Initialize with demo data
+    document.addEventListener('DOMContentLoaded', () => {
+      // Handle hamburger button position when sidebar is open
+      const sidebar = document.getElementById("sidebar");
+      const hamburgerBtn = document.getElementById("hamburgerBtn");
+      
+      sidebar.addEventListener('transitionend', () => {
+        if (window.innerWidth < 768) {
+          const isOpen = sidebar.classList.contains("translate-x-0");
+          hamburgerBtn.style.left = isOpen ? 'calc(16rem + 1rem)' : '1rem';
+        }
+      });
+      // Add animation to cards on load
+      const cards = document.querySelectorAll('.bg-white\\/95');
+      cards.forEach((card, index) => {
+        card.style.opacity = '0';
+        card.style.transform = 'translateY(20px)';
+        card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+        
+        setTimeout(() => {
+          card.style.opacity = '1';
+          card.style.transform = 'translateY(0)';
+        }, 100 + index * 100);
+      });
+      
+      // Show welcome message
+      setTimeout(() => {
+        showToast("Selamat datang di Dashboard Monitoring MPU-6050", 'info');
+      }, 500);
+    });
+  </script>
+</body>
+</html>
